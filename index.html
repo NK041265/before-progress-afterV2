@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Before / Progress / After Image Generator</title>
+    <!-- Preconnect to Google Fonts for faster loading -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Sarabun', sans-serif;
+            background-color: #f0f2f5;
+            color: #333;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+        }
+        h1 {
+            color: #1a73e8;
+            margin-bottom: 20px;
+        }
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            max-width: 1100px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        .control-box {
+            background: #fff;
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 8px;
+            flex: 1 1 200px;
+        }
+        .control-box.full-width {
+            flex-basis: 100%;
+        }
+        .control-box label {
+            font-weight: bold;
+            color: #555;
+            font-size: 14px;
+        }
+        input[type="text"] {
+            padding: 10px;
+            font-size: 16px;
+            width: 100%;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            font-family: 'Sarabun', sans-serif;
+        }
+        input[type="file"] {
+            font-size: 13px;
+            width: 100%;
+        }
+        .canvas-container {
+            margin: 20px auto;
+            max-width: 1200px;
+            overflow: hidden;
+            border-radius: 10px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.15);
+            background: #fff;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+        }
+        .btn-download {
+            background-color: #1a73e8;
+            color: white;
+            border: none;
+            padding: 15px 35px;
+            font-size: 18px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-family: 'Sarabun', sans-serif;
+            font-weight: bold;
+            transition: background 0.3s;
+            box-shadow: 0 4px 6px rgba(26, 115, 232, 0.3);
+            margin-top: 10px;
+        }
+        .btn-download:hover {
+            background-color: #1557b0;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>โปรแกรมสร้างภาพเปรียบเทียบผลการดำเนินงาน</h1>
+
+    <div class="controls">
+        <div class="control-box full-width">
+            <label>✏️ พิมพ์หัวข้อด้านบน:</label>
+            <input type="text" id="titleInput" value="เปรียบเทียบผลงาน ก่อนทำ - ระหว่างทำ - หลังทำ" oninput="drawCanvas()">
+        </div>
+        
+        <div class="control-box">
+            <label>1. ซ้าย (ก่อนดำเนินการ):</label>
+            <input type="file" accept="image/*" onchange="handleImage(event, 'before')">
+        </div>
+        <div class="control-box" style="border-top: 3px solid #fbbc05;">
+            <label>2. กลางบน-ซ้าย (ระหว่างทำ):</label>
+            <input type="file" accept="image/*" onchange="handleImage(event, 'prog1')">
+        </div>
+        <div class="control-box" style="border-top: 3px solid #fbbc05;">
+            <label>3. กลางบน-ขวา (ระหว่างทำ):</label>
+            <input type="file" accept="image/*" onchange="handleImage(event, 'prog2')">
+        </div>
+        <div class="control-box" style="border-top: 3px solid #fbbc05;">
+            <label>4. กลางล่าง (ระหว่างทำ):</label>
+            <input type="file" accept="image/*" onchange="handleImage(event, 'prog3')">
+        </div>
+        <div class="control-box">
+            <label>5. ขวา (หลังดำเนินการ):</label>
+            <input type="file" accept="image/*" onchange="handleImage(event, 'after')">
+        </div>
+
+        <div class="control-box full-width">
+            <label>📝 พิมพ์คำอธิบายใต้ภาพ:</label>
+            <input type="text" id="descInput" value="คำอธิบายรายละเอียดเพิ่มเติมเกี่ยวกับการดำเนินการ" oninput="drawCanvas()">
+        </div>
+    </div>
+
+    <div class="canvas-container">
+        <canvas id="canvas" width="1500" height="750"></canvas>
+    </div>
+
+    <button class="btn-download" onclick="downloadImage()">⬇️ ดาวน์โหลดรูปภาพ</button>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        let imgAfter = null;
+        let imgProg1 = null;
+        let imgProg2 = null;
+        let imgProg3 = null;
+        let imgBefore = null;
+
+        function init() {
+            drawCanvas();
+            
+            // 2. Explicitly wait for ALL font variations used in Canvas (Crucial for Safari/iPad)
+            if (document.fonts && document.fonts.load) {
+                Promise.all([
+                    document.fonts.load('bold 36px "Sarabun"'),
+                    document.fonts.load('bold 24px "Sarabun"'),
+                    document.fonts.load('24px "Sarabun"')
+                ]).then(function() {
+                    drawCanvas();
+                }).catch(function(e) {
+                    console.log("Font load API error:", e);
+                });
+            } else if (document.fonts && document.fonts.ready) {
+                document.fonts.ready.then(function() {
+                    drawCanvas();
+                });
+            }
+
+            // 3. Bulletproof Fallback for older Safari/iOS
+            let count = 0;
+            let interval = setInterval(function() {
+                drawCanvas();
+                count++;
+                if (count > 10) clearInterval(interval);
+            }, 300);
+        }
+
+        function handleImage(e, type) {
+            const file = e.target.files[0];
+            if(!file) return;
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const img = new Image();
+                img.onload = function() {
+                    if (type === 'after') imgAfter = img;
+                    if (type === 'prog1') imgProg1 = img;
+                    if (type === 'prog2') imgProg2 = img;
+                    if (type === 'prog3') imgProg3 = img;
+                    if (type === 'before') imgBefore = img;
+                    drawCanvas();
+                }
+                img.src = event.target.result;
+            }
+            reader.readAsDataURL(file);
+        }
+
+        function drawCanvas() {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const title = document.getElementById('titleInput').value;
+            const desc = document.getElementById('descInput').value;
+            
+            const headerHeight = 70; 
+            const footerHeight = 80; 
+            
+            // พื้นที่การทำงาน (กว้าง 1500 สูง 600) แบ่ง 3 คอลัมน์ = คอลัมน์ละ 500
+            const colWidth = 500; 
+            const imgHeight = canvas.height - headerHeight - footerHeight; // 600
+
+            // 1. วาดส่วนซ้าย (ก่อนดำเนินการ)
+            if (imgBefore) drawImageCover(ctx, imgBefore, 0, headerHeight, colWidth, imgHeight);
+            else drawPlaceholder(0, headerHeight, colWidth, imgHeight);
+
+            // 2. วาดส่วนกลาง (ระหว่างดำเนินการ 3 รูป)
+            if (imgProg1) drawImageCover(ctx, imgProg1, colWidth, headerHeight, 250, 250);
+            else drawPlaceholder(colWidth, headerHeight, 250, 250);
+
+            if (imgProg2) drawImageCover(ctx, imgProg2, colWidth + 250, headerHeight, 250, 250);
+            else drawPlaceholder(colWidth + 250, headerHeight, 250, 250);
+
+            if (imgProg3) drawImageCover(ctx, imgProg3, colWidth, headerHeight + 250, 500, 350);
+            else drawPlaceholder(colWidth, headerHeight + 250, 500, 350);
+
+            // 3. วาดส่วนขวา (หลังดำเนินการ)
+            if (imgAfter) drawImageCover(ctx, imgAfter, colWidth * 2, headerHeight, colWidth, imgHeight);
+            else drawPlaceholder(colWidth * 2, headerHeight, colWidth, imgHeight);
+
+            // วาดเส้นตารางสีขาว
+            ctx.beginPath();
+            ctx.lineWidth = 6;
+            ctx.strokeStyle = '#ffffff';
+            
+            // เส้นแนวตั้งหลัก
+            ctx.moveTo(colWidth, headerHeight);
+            ctx.lineTo(colWidth, headerHeight + imgHeight);
+            ctx.moveTo(colWidth * 2, headerHeight);
+            ctx.lineTo(colWidth * 2, headerHeight + imgHeight);
+            
+            // เส้นแบ่งรูปตรงกลาง
+            ctx.moveTo(colWidth + 250, headerHeight);
+            ctx.lineTo(colWidth + 250, headerHeight + 250); // แนวตั้งรูประหว่างทำ
+            ctx.moveTo(colWidth, headerHeight + 250);
+            ctx.lineTo(colWidth * 2, headerHeight + 250); // แนวนอนรูประหว่างทำ
+            
+            ctx.stroke();
+
+            // วาดป้าย Tag
+            drawTag("ก่อนดำเนินการ", 20, headerHeight + 15);
+            
+            // วางป้าย "ระหว่างดำเนินการ" ไว้ด้านบนกึ่งกลางเหมือนเดิม
+            drawTagCenterLine("ระหว่างดำเนินการ", colWidth + 250, headerHeight + 15);
+            
+            // วางป้าย "หลังดำเนินการ" ไว้ชิดขวาแบบไม่มีช่องว่าง (แนบขอบ)
+            drawTagRightLine("หลังดำเนินการ", canvas.width, headerHeight + 15);
+
+            // วาดข้อความ
+            ctx.fillStyle = '#333333';
+            ctx.font = 'bold 36px "Sarabun", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(title, 30, headerHeight / 2);
+
+            // วาดคำอธิบายใต้ภาพ (ใช้ textAlign='left' คำนวณกึ่งกลางเอง เพื่อหลบ WebKit Bug บน iPad)
+            ctx.fillStyle = '#555555'; 
+            ctx.font = '24px "Sarabun", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            let descWidth = ctx.measureText(desc).width;
+            let descX = (canvas.width / 2) - (descWidth / 2);
+            ctx.fillText(desc, descX, canvas.height - (footerHeight / 2));
+        }
+
+        function drawPlaceholder(x, y, w, h) {
+            ctx.fillStyle = '#e0e0e0';
+            ctx.fillRect(x, y, w, h);
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x, y, w, h);
+        }
+
+        function drawTag(text, x, y) {
+            ctx.save();
+            ctx.font = 'bold 24px "Sarabun", sans-serif';
+            const textWidth = ctx.measureText(text).width;
+            
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+            ctx.fillRect(x - 20, y, textWidth + 40, 46);
+            
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, x, y + 23);
+            ctx.restore();
+        }
+
+        function drawTagCenterLine(text, centerX, y) {
+            ctx.save();
+            ctx.font = 'bold 24px "Sarabun", sans-serif';
+            const textWidth = ctx.measureText(text).width;
+            
+            let x = centerX - (textWidth / 2);
+            
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+            ctx.fillRect(x - 20, y, textWidth + 40, 46);
+            
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, x, y + 23);
+            ctx.restore();
+        }
+
+        function drawTagRightLine(text, rightX, y) {
+            ctx.save();
+            ctx.font = 'bold 24px "Sarabun", sans-serif';
+            const textWidth = ctx.measureText(text).width;
+            
+            let boxX = rightX - (textWidth + 40);
+            
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+            ctx.fillRect(boxX, y, textWidth + 40, 46);
+            
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, boxX + 20, y + 23);
+            ctx.restore();
+        }
+
+        function drawImageCover(ctx, img, x, y, w, h) {
+            let ratio = Math.max(w / img.width, h / img.height);
+            let centerShift_x = (w - img.width * ratio) / 2;
+            let centerShift_y = (h - img.height * ratio) / 2;  
+            
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(x, y, w, h);
+            ctx.clip(); 
+            ctx.drawImage(img, 0, 0, img.width, img.height,
+                          x + centerShift_x, y + centerShift_y, img.width * ratio, img.height * ratio);
+            ctx.restore();
+        }
+
+        function downloadImage() {
+            const dataUrl = canvas.toDataURL('image/png');
+            
+            // Check if user is opening from LINE, Facebook, or Instagram in-app browser
+            const isInAppBrowser = /Line|FBAN|FBAV|Instagram/i.test(navigator.userAgent);
+            
+            if (isInAppBrowser) {
+                showInAppDownloadModal(dataUrl);
+            } else {
+                // Normal download
+                const link = document.createElement('a');
+                link.download = 'progress-work-result.png';
+                link.href = dataUrl;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+        }
+
+        function showInAppDownloadModal(dataUrl) {
+            const modal = document.createElement('div');
+            modal.style.position = 'fixed';
+            modal.style.top = '0';
+            modal.style.left = '0';
+            modal.style.width = '100%';
+            modal.style.height = '100%';
+            modal.style.backgroundColor = 'rgba(0,0,0,0.95)';
+            modal.style.zIndex = '9999';
+            modal.style.display = 'flex';
+            modal.style.flexDirection = 'column';
+            modal.style.alignItems = 'center';
+            modal.style.justifyContent = 'center';
+            
+            const text = document.createElement('div');
+            text.innerHTML = '📱 <b>คุณกำลังเปิดใช้งานผ่านแอป LINE / โซเชียล</b><br>ระบบไม่อนุญาตให้ดาวน์โหลดอัตโนมัติ<br><br>👉 โปรด <b>"แตะค้างที่รูปภาพ"</b> แล้วเลือก <b>"บันทึกรูปภาพ (Save Image)"</b>';
+            text.style.color = '#fff';
+            text.style.fontSize = '18px';
+            text.style.padding = '20px';
+            text.style.textAlign = 'center';
+            text.style.fontFamily = "'Sarabun', sans-serif";
+            
+            const img = document.createElement('img');
+            img.src = dataUrl;
+            img.style.maxWidth = '90%';
+            img.style.maxHeight = '65%';
+            img.style.borderRadius = '10px';
+            img.style.boxShadow = '0 0 20px rgba(255,255,255,0.2)';
+            
+            const closeBtn = document.createElement('button');
+            closeBtn.innerText = '❌ ปิดหน้าต่างนี้';
+            closeBtn.style.marginTop = '20px';
+            closeBtn.style.padding = '10px 20px';
+            closeBtn.style.fontSize = '16px';
+            closeBtn.style.borderRadius = '30px';
+            closeBtn.style.border = 'none';
+            closeBtn.style.backgroundColor = '#ff4444';
+            closeBtn.style.color = '#fff';
+            closeBtn.style.fontFamily = "'Sarabun', sans-serif";
+            closeBtn.style.cursor = 'pointer';
+            closeBtn.onclick = function() {
+                document.body.removeChild(modal);
+            };
+            
+            modal.appendChild(text);
+            modal.appendChild(img);
+            modal.appendChild(closeBtn);
+            
+            document.body.appendChild(modal);
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
